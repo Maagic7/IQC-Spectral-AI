@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>AFPW vs. Standard KI – Signaltheorie Labor</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+  h1 { color: #38bdf8; margin-top: 0; font-size: 1.5rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1100px; margin: auto; }
+  .card { background: #1e293b; border-radius: 10px; padding: 16px; border: 1px solid #334155; }
+  .full { grid-column: 1 / -1; }
+  button { background: #0284c7; color: white; border: none; padding: 10px 18px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 1rem; margin-right: 10px; }
+  button:hover { background: #0369a1; }
+  canvas { width: 100%; height: 240px; background: #090d16; border-radius: 6px; border: 1px solid #334155; }
+  table { width: 100%; border-collapse: collapse; font-family: monospace; font-size: 0.9rem; margin-top: 10px; }
+  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid #334155; }
+  th { color: #94a3b8; }
+  .badge-afpw { color: #34d399; font-weight: bold; }
+  .badge-std { color: #f472b6; font-weight: bold; }
+  .controls { display: flex; gap: 15px; align-items: center; flex-wrap: wrap; margin-bottom: 15px; }
+  select { background: #0f172a; color: white; padding: 9px; border-radius: 6px; border: 1px solid #475569; font-size: 1rem; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="card full">
+    <h1>AFPW-Wellennetz (16 Neuronen) vs. Klassisches Skalar-Netz (16 Neuronen)</h1>
+    <div class="controls">
+      <select id="taskSelect">
+        <option value="chirp">Test 1: Frequenzdrift-Signal (Chirp + Phasensprung)</option>
+        <option value="complex">Test 2: Überlagerte Grundwelle + Hochfrequenz-Modulation</option>
+        <option value="step">Test 3: Nicht-periodischer Impuls + Sprungfunktion</option>
+      </select>
+      <button onclick="runExperiment()">Training starten (1.000 Epochen)</button>
+      <span id="status" style="color:#94a3b8;">Bereit.</span>
+    </div>
+    <canvas id="scope" width="1000" height="260"></canvas>
+    <div style="margin-top:8px; font-size:0.9rem;">
+      <span style="color:#94a3b8;">▬ Zielsignal (Soll)</span> &nbsp;&nbsp;|&nbsp;&nbsp;
+      <span class="badge-afpw">▬ AFPW-Netz (A, F, P, w)</span> &nbsp;&nbsp;|&nbsp;&nbsp;
+      <span class="badge-std">▬ Standard-Netz (Skalar + Tanh)</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Messwerte (Fehler / MSE – kleiner ist besser)</h3>
+    <p>AFPW-Netz (16 Wellen-Neuronen): <span id="lossAfpw" class="badge-afpw">-</span></p>
+    <p>Standard-Netz (16 Skalar-Neuronen): <span id="lossStd" class="badge-std">-</span></p>
+    <p>Rechenzeit CPU (beide zusammen): <span id="timeMs" style="font-family:monospace;">-</span></p>
+    <p style="font-size:0.85rem; color:#94a3b8;">Hinweis: Nach dem Training kannst du unten den Amplituden-Equalizer (A) einzelner AFPW-Neuronen live verstellen, ohne P oder F anzufassen!</p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Gelernte AFPW-Regler (Top 8 aktive Neuronen)</h3>
+    <div style="max-height: 220px; overflow-y: auto;">
+      <table>
+        <thead>
+          <tr><th>Kanal f0</th><th>A (Equalizer)</th><th>F (Drift)</th><th>P (Phase)</th><th>w (Offset)</th></tr>
+        </thead>
+        <tbody id="paramTable"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const N = 16; // Anzahl Neuronen
+const SAMPLES = 160;
+let X = [], Y = [];
+let afpw = null, std = null;
+
+function generateData(type) {
+  X = []; Y = [];
+  for (let i = 0; i < SAMPLES; i++) {
+    let x = i / (SAMPLES - 1);
+    X.push(x);
+    if (type === "chirp") {
+      Y.push(0.75 * Math.sin(2 * Math.PI * (2.5 + 4.5 * x) * x + 0.7));
+    } else if (type === "complex") {
+      Y.push(0.6 * Math.sin(2 * Math.PI * 2.0 * x) + 0.35 * Math.cos(2 * Math.PI * 9.0 * x + 0.9));
+    } else {
+      Y.push(Math.exp(-12 * (x - 0.35) ** 2) * Math.cos(18 * x) + (x > 0.55 ? 0.35 : -0.2));
+    }
+  }
+}
+
+function initModels() {
+  // AFPW Modell
+  afpw = {
+    f0: Array.from({length: N}, (_, i) => 0.8 + (i * 11.0) / (N - 1)),
+    A: Array.from({length: N}, () => (Math.random() - 0.5) * 0.3),
+    F: Array.from({length: N}, () => 0.0),
+    P: Array.from({length: N}, () => (Math.random() - 0.5) * 2 * Math.PI),
+    w: Array.from({length: N}, () => 0.0),
+    outW: Array.from({length: N}, () => (Math.random() - 0.5) * 0.4),
+    outB: 0.0
+  };
+  // Standard Skalar Modell (1 -> 16 -> 1 mit Tanh)
+  std = {
+    w1: Array.from({length: N}, () => (Math.random() - 0.5) * 4.0),
+    b1: Array.from({length: N}, () => (Math.random() - 0.5) * 2.0),
+    w2: Array.from({length: N}, () => (Math.random() - 0.5) * 0.5),
+    b2: 0.0
+  };
+}
+
+function forwardAFPW(x) {
+  let sum = afpw.outB;
+  for (let j = 0; j < N; j++) {
+    let freq = afpw.f0[j] + afpw.F[j] * x;
+    let h = afpw.A[j] * Math.sin(2 * Math.PI * freq * x + afpw.P[j]) + afpw.w[j];
+    sum += afpw.outW[j] * h;
+  }
+  return sum;
+}
+
+function forwardStd(x) {
+  let sum = std.b2;
+  for (let j = 0; j < N; j++) {
+    let h = Math.tanh(std.w1[j] * x + std.b1[j]);
+    sum += std.w2[j] * h;
+  }
+  return sum;
+}
+
+function runExperiment() {
+  const type = document.getElementById("taskSelect").value;
+  generateData(type);
+  initModels();
+  document.getElementById("status").innerText = "Trainiere...";
+
+  setTimeout(() => {
+    const t0 = performance.now();
+    const lrAfpw = 0.015;
+    const lrStd = 0.025;
+
+    for (let ep = 0; ep < 1000; ep++) {
+      // Train AFPW (SGD über Samples)
+      for (let i = 0; i < SAMPLES; i++) {
+        let x = X[i], target = Y[i];
+        let pred = forwardAFPW(x);
+        let err = pred - target;
+        afpw.outB -= lrAfpw * err;
+
+        for (let j = 0; j < N; j++) {
+          let freq = afpw.f0[j] + afpw.F[j] * x;
+          let arg = 2 * Math.PI * freq * x + afpw.P[j];
+          let s = Math.sin(arg);
+          let c = Math.cos(arg);
+          let h = afpw.A[j] * s + afpw.w[j];
+
+          let dOut = err * afpw.outW[j];
+          afpw.outW[j] -= lrAfpw * err * h;
+          afpw.A[j] -= lrAfpw * dOut * s;
+          afpw.w[j] -= lrAfpw * dOut;
+          afpw.P[j] -= lrAfpw * dOut * afpw.A[j] * c;
+          afpw.F[j] -= lrAfpw * dOut * afpw.A[j] * c * (2 * Math.PI * x * x);
+        }
+      }
+
+      // Train Standard
+      for (let i = 0; i < SAMPLES; i++) {
+        let x = X[i], target = Y[i];
+        let pred = forwardStd(x);
+        let err = pred - target;
+        std.b2 -= lrStd * err;
+        for (let j = 0; j < N; j++) {
+          let h = Math.tanh(std.w1[j] * x + std.b1[j]);
+          let dh = 1 - h * h;
+          let dOut = err * std.w2[j] * dh;
+          std.w2[j] -= lrStd * err * h;
+          std.w1[j] -= lrStd * dOut * x;
+          std.b1[j] -= lrStd * dOut;
+        }
+      }
+    }
+
+    const t1 = performance.now();
+    document.getElementById("timeMs").innerText = (t1 - t0).toFixed(1) + " ms";
+    document.getElementById("status").innerText = "Fertig!";
+    updateUI();
+  }, 20);
+}
+
+function updateUI() {
+  let mseA = 0, mseS = 0;
+  let predA = [], predS = [];
+  for (let i = 0; i < SAMPLES; i++) {
+    let pa = forwardAFPW(X[i]);
+    let ps = forwardStd(X[i]);
+    predA.push(pa); predS.push(ps);
+    mseA += (pa - Y[i]) ** 2;
+    mseS += (ps - Y[i]) ** 2;
+  }
+  document.getElementById("lossAfpw").innerText = (mseA / SAMPLES).toFixed(6);
+  document.getElementById("lossStd").innerText = (mseS / SAMPLES).toFixed(6);
+
+  drawScope(predA, predS);
+  renderTable();
+}
+
+function drawScope(predA, predS) {
+  const canvas = document.getElementById("scope");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Nulllinie
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, H/2); ctx.lineTo(W, H/2); ctx.stroke();
+
+  const plot = (arr, color, width, dash=[]) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
+    ctx.beginPath();
+    arr.forEach((v, i) => {
+      let px = (i / (SAMPLES - 1)) * W;
+      let py = H/2 - v * (H * 0.4);
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  };
+
+  plot(Y, "#94a3b8", 4, [6, 4]);
+  plot(predS, "#f472b6", 2);
+  plot(predA, "#34d399", 2.5);
+}
+
+function renderTable() {
+  // Sortiere nach wirksamer Amplitude |A * outW|
+  let items = afpw.f0.map((f0, idx) => ({
+    idx, f0, A: afpw.A[idx], F: afpw.F[idx], P: afpw.P[idx], w: afpw.w[idx],
+    power: Math.abs(afpw.A[idx] * afpw.outW[idx])
+  })).sort((a, b) => b.power - a.power).slice(0, 8);
+
+  const tbody = document.getElementById("paramTable");
+  tbody.innerHTML = "";
+  items.forEach(it => {
+    let tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${it.f0.toFixed(1)} Hz</td>
+      <td><input type="range" min="-1.5" max="1.5" step="0.02" value="${it.A.toFixed(2)}" 
+          oninput="afpw.A[${it.idx}]=parseFloat(this.value); updateUI();" style="width:70px;"> ${it.A.toFixed(2)}</td>
+      <td>${it.F >= 0 ? "+" : ""}${it.F.toFixed(2)}</td>
+      <td>${it.P.toFixed(2)} rad</td>
+      <td>${it.w.toFixed(2)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+generateData("chirp");
+drawScope([], []);
+</script>
+</body>
+</html>

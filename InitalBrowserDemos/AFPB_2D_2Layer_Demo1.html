@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>2D Gabor-AFPB vs. Standard AI – Image Signal Lab</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+  h1 { color: #38bdf8; margin-top: 0; font-size: 1.5rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1100px; margin: auto; }
+  .card { background: #1e293b; border-radius: 10px; padding: 16px; border: 1px solid #334155; }
+  .full { grid-column: 1 / -1; }
+  button { background: #0284c7; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.95rem; margin-right: 6px; }
+  button:hover { background: #0369a1; }
+  .scopes { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .scope-box { text-align: center; }
+  canvas { width: 224px; height: 224px; background: #090d16; border-radius: 6px; border: 1px solid #334155; image-rendering: pixelated; }
+  table { width: 100%; border-collapse: collapse; font-family: monospace; font-size: 0.85rem; margin-top: 10px; }
+  th, td { padding: 6px 6px; text-align: right; border-bottom: 1px solid #334155; }
+  th { color: #94a3b8; }
+  .badge-afpw { color: #34d399; font-weight: bold; }
+  .badge-std { color: #f472b6; font-weight: bold; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  select, input[type="number"], input[type="file"] { background: #0f172a; color: white; padding: 7px; border-radius: 6px; border: 1px solid #475569; font-size: 0.9rem; }
+  input[type="number"] { width: 75px; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="card full">
+    <h1>2D Gabor-AFPB Wave Network (96 Neurons) vs. Standard Scalar MLP (256 Neurons + Adam)</h1>
+    <div class="controls">
+      <select id="imgSelect" onchange="resetAll()">
+        <option value="smiley">Test 1: Pixel Smiley (Sharp Eyes & Curve)</option>
+        <option value="checker">Test 2: Checkerboard + Diagonal Ring (High Freq)</option>
+        <option value="cross">Test 3: Precision Crosshair + Gradient</option>
+      </select>
+       <select id="modeSelect" onchange="resetAll()">
+        <option value="gabor">Basis: Gabor-AFPB (Localized Wavelets)</option>
+        <option value="planar">Basis: Planar AFPB (Global Waves)</option>
+        <option value="deep2">Basis: 2-Layer Deep AFPB (Wave-in-Wave)</option>
+      </select>
+      <input type="file" id="uploadImg" accept="image/*" onchange="loadCustomImage(event)" title="Upload custom image">
+    </div>
+
+    <div class="controls">
+      <label class="badge-afpw">AFPB Cycles:</label>
+      <input type="number" id="epAfpb" value="150" min="1">
+      <button onclick="runAfpb()">Run AFPB</button>
+
+      <label class="badge-std">Standard Cycles:</label>
+      <input type="number" id="epStd" value="500" min="1">
+      <button onclick="runStd()">Run Standard</button>
+
+      <button style="background:#475569;" onclick="resetAll()">Reset</button>
+      <span id="status" style="color:#94a3b8;">Ready.</span>
+    </div>
+
+    <div class="scopes">
+      <div class="scope-box">
+        <canvas id="cvTarget" width="32" height="32"></canvas>
+        <div style="margin-top:6px; color:#94a3b8;">Target Bitmap (32×32)</div>
+      </div>
+      <div class="scope-box">
+        <canvas id="cvAfpb" width="32" height="32"></canvas>
+        <div style="margin-top:6px;" class="badge-afpw" id="afpbLabel">Gabor-AFPB 2D (96 Neurons)</div>
+      </div>
+      <div class="scope-box">
+        <canvas id="cvStd" width="32" height="32"></canvas>
+        <div style="margin-top:6px;" class="badge-std">Standard MLP (256 Neurons)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">2D Reconstruction Metrics (MSE – lower is better)</h3>
+    <p>AFPB-2D Network (96 Wave Neurons): <span id="lossAfpb" class="badge-afpw">-</span></p>
+    <p>Standard MLP (256 Scalar Neurons): <span id="lossStd" class="badge-std">-</span></p>
+    <p>CPU Runtime (AFPB / Standard): <span id="timeMs" style="font-family:monospace;">- / -</span></p>
+    <p style="font-size:0.85rem; color:#94a3b8;">Tip: Compare "Gabor-AFPB" vs "Planar AFPB" on Smiley or Checkerboard+Ring, and use the Amplitude Gain (A) sliders to filter features live!</p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Top 8 Active 2D Channels (Live Spatial Equalizer)</h3>
+    <div style="max-height: 220px; overflow-y: auto;">
+      <table>
+        <thead>
+          <tr><th>Freq / Angle</th><th>A (Gain)</th><th>F / P</th><th>Spot (x,y / r)</th></tr>
+        </thead>
+        <tbody id="paramTable"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script>
+const SIZE = 32, PIXELS = SIZE * SIZE;
+const FREQ_BANDS = 12, ANGLES = 8, N_AFPB = FREQ_BANDS * ANGLES; // 96 2D Wave Neurons
+const N_STD = 256; // 256 Scalar Neurons
+let X = new Float64Array(PIXELS), Y_COORD = new Float64Array(PIXELS), TARGET = new Float64Array(PIXELS);
+let afpb = null, std = null, countAfpb = 0, countStd = 0, timeAfpb = 0, timeStd = 0;
+
+for (let py = 0; py < SIZE; py++) {
+  for (let px = 0; px < SIZE; px++) {
+    let idx = py * SIZE + px;
+    X[idx] = px / (SIZE - 1);
+    Y_COORD[idx] = py / (SIZE - 1);
+  }
+}
+
+function generateBitmap(type) {
+  for (let i = 0; i < PIXELS; i++) {
+    let x = X[i] - 0.5, y = Y_COORD[i] - 0.5, r = Math.hypot(x, y);
+    if (type === "smiley") {
+      let face = r < 0.42 ? 0.5 : -0.7;
+      let eyeL = Math.hypot(x + 0.15, y + 0.12) < 0.065;
+      let eyeR = Math.hypot(x - 0.15, y + 0.12) < 0.065;
+      let mouth = y > 0.05 && Math.abs(r - 0.24) < 0.045 && Math.abs(x) < 0.22;
+      TARGET[i] = (eyeL || eyeR || mouth) ? -0.95 : face;
+    } else if (type === "checker") {
+      let chk = ((Math.floor(X[i] * 8) + Math.floor(Y_COORD[i] * 8)) % 2 === 0) ? 0.45 : -0.45;
+      let ring = Math.abs(r - 0.3) < 0.05 ? 0.5 : 0.0;
+      TARGET[i] = Math.max(-1, Math.min(1, chk + ring));
+    } else {
+      let cross = (Math.abs(x) < 0.04 || Math.abs(y) < 0.04) ? 0.85 : -0.6;
+      let box = (Math.abs(Math.max(Math.abs(x), Math.abs(y)) - 0.32) < 0.03) ? 0.7 : 0;
+      TARGET[i] = Math.max(-1, Math.min(1, cross + box + x * 0.4));
+    }
+  }
+}
+
+function loadCustomImage(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const off = document.createElement("canvas");
+    off.width = SIZE; off.height = SIZE;
+    const ctx = off.getContext("2d");
+    ctx.drawImage(img, 0, 0, SIZE, SIZE);
+    const d = ctx.getImageData(0, 0, SIZE, SIZE).data;
+    for (let i = 0; i < PIXELS; i++) {
+      let lum = (0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2]) / 255;
+      TARGET[i] = lum * 2 - 1;
+    }
+    initModels();
+    document.getElementById("status").innerText = "Custom image loaded.";
+    updateUI();
+  };
+  img.src = URL.createObjectURL(file);
+}
+
+let deep2 = null; // Zweite AFPB-Schicht für den "deep2"-Modus
+const N_L1 = 48, N_L2 = 16; // 48 Schicht-1-Neuronen -> 16 Schicht-2-Neuronen
+
+function initModels() {
+  const mode = document.getElementById("modeSelect").value;
+  const isGabor = mode === "gabor";
+  const isDeep2 = mode === "deep2";
+  document.getElementById("afpbLabel").innerText = isDeep2
+    ? "2-Layer Deep AFPB (48→16)"
+    : (isGabor ? "Gabor-AFPB 2D (96 Wavelets)" : "Planar AFPB 2D (96 Waves)");
+
+  afpb = {
+    mode, isGabor, isDeep2,
+    f0: new Float64Array(N_AFPB), theta: new Float64Array(N_AFPB),
+    cosT: new Float64Array(N_AFPB), sinT: new Float64Array(N_AFPB),
+    A: new Float64Array(N_AFPB), F: new Float64Array(N_AFPB),
+    P: new Float64Array(N_AFPB), B: new Float64Array(N_AFPB),
+    cx: new Float64Array(N_AFPB), cy: new Float64Array(N_AFPB),
+    invS2: new Float64Array(N_AFPB),
+    outW: new Float64Array(N_AFPB), outB: 0.0
+  };
+  let k = 0;
+  for (let f = 0; f < FREQ_BANDS; f++) {
+    let freq = 0.8 + (f * 13.5) / (FREQ_BANDS - 1);
+    let initSigma = 0.85 - (f / FREQ_BANDS) * 0.55;
+    for (let a = 0; a < ANGLES; a++) {
+      let th = (a * Math.PI) / ANGLES;
+      afpb.f0[k] = freq; afpb.theta[k] = th;
+      afpb.cosT[k] = Math.cos(th); afpb.sinT[k] = Math.sin(th);
+      afpb.A[k] = (Math.random() - 0.5) * 0.25;
+      afpb.P[k] = (Math.random() - 0.5) * 2 * Math.PI;
+      afpb.cx[k] = 0.15 + Math.random() * 0.7;
+      afpb.cy[k] = 0.15 + Math.random() * 0.7;
+      afpb.invS2[k] = 1.0 / (initSigma * initSigma);
+      afpb.outW[k] = (Math.random() - 0.5) * 0.3;
+      k++;
+    }
+  }
+
+  // Schicht 2 (mischt Schicht 1 zu gekrümmten Wellenfronten)
+  deep2 = {
+    W12: Float64Array.from({length: N_L2 * N_L1}, () => (Math.random() - 0.5) * 0.35),
+    f0: Float64Array.from({length: N_L2}, (_, i) => 0.6 + (i * 2.5) / (N_L2 - 1)),
+    A: Float64Array.from({length: N_L2}, () => (Math.random() - 0.5) * 0.3),
+    F: new Float64Array(N_L2),
+    P: Float64Array.from({length: N_L2}, () => (Math.random() - 0.5) * 2 * Math.PI),
+    B: new Float64Array(N_L2),
+    outW: Float64Array.from({length: N_L2}, () => (Math.random() - 0.5) * 0.4),
+    outB: 0.0
+  };
+
+  std = {
+    wx: Float64Array.from({length: N_STD}, () => (Math.random() - 0.5) * 14),
+    wy: Float64Array.from({length: N_STD}, () => (Math.random() - 0.5) * 14),
+    b1: Float64Array.from({length: N_STD}, () => (Math.random() - 0.5) * 14),
+    w2: Float64Array.from({length: N_STD}, () => (Math.random() - 0.5) * 0.15),
+    b2: 0, t: 0,
+    mwx: new Float64Array(N_STD), vwx: new Float64Array(N_STD),
+    mwy: new Float64Array(N_STD), vwy: new Float64Array(N_STD),
+    mb1: new Float64Array(N_STD), vb1: new Float64Array(N_STD),
+    mw2: new Float64Array(N_STD), vw2: new Float64Array(N_STD),
+    mb2: 0, vb2: 0
+  };
+  countAfpb = 0; countStd = 0; timeAfpb = 0; timeStd = 0;
+}
+
+function forwardAFPB(x, y) {
+  if (!afpb.isDeep2) {
+    let sum = afpb.outB;
+    for (let j = 0; j < N_AFPB; j++) {
+      let u = x * afpb.cosT[j] + y * afpb.sinT[j];
+      let freq = afpb.f0[j] + afpb.F[j] * u;
+      let wave = afpb.A[j] * Math.sin(2 * Math.PI * freq * u + afpb.P[j]);
+      let env = 1.0;
+      if (afpb.isGabor) {
+        let dx = x - afpb.cx[j], dy = y - afpb.cy[j];
+        env = Math.exp(-(dx * dx + dy * dy) * afpb.invS2[j]);
+      }
+      sum += afpb.outW[j] * (env * wave + afpb.B[j]);
+    }
+    return sum;
+  }
+
+  // 2-Layer Deep AFPB Forward
+  let h1 = new Float64Array(N_L1);
+  for (let j = 0; j < N_L1; j++) {
+    let u = x * afpb.cosT[j] + y * afpb.sinT[j];
+    let freq = afpb.f0[j] + afpb.F[j] * u;
+    h1[j] = afpb.A[j] * Math.sin(2 * Math.PI * freq * u + afpb.P[j]) + afpb.B[j];
+  }
+  let sum = deep2.outB;
+  for (let m = 0; m < N_L2; m++) {
+    let u2 = 0;
+    for (let j = 0; j < N_L1; j++) u2 += deep2.W12[m * N_L1 + j] * h1[j];
+    let freq2 = deep2.f0[m] + deep2.F[m] * u2;
+    let h2 = deep2.A[m] * Math.sin(2 * Math.PI * freq2 * u2 + deep2.P[m]) + deep2.B[m];
+    sum += deep2.outW[m] * h2;
+  }
+  return sum;
+}
+
+function runAfpb() {
+  const epochs = parseInt(document.getElementById("epAfpb").value, 10) || 150;
+  document.getElementById("status").innerText = "Training 2D AFPB...";
+  setTimeout(() => {
+    const t0 = performance.now();
+    if (!afpb.isDeep2) {
+      const lr = 0.01;
+      for (let ep = 0; ep < epochs; ep++) {
+        for (let i = 0; i < PIXELS; i++) {
+          let x = X[i], y = Y_COORD[i], err = forwardAFPB(x, y) - TARGET[i];
+          afpb.outB -= lr * err;
+          for (let j = 0; j < N_AFPB; j++) {
+            let u = x * afpb.cosT[j] + y * afpb.sinT[j];
+            let freq = afpb.f0[j] + afpb.F[j] * u;
+            let arg = 2 * Math.PI * freq * u + afpb.P[j];
+            let s = Math.sin(arg), c = Math.cos(arg), wave = afpb.A[j] * s;
+            let env = 1.0, dx = 0, dy = 0, r2 = 0;
+            if (afpb.isGabor) {
+              dx = x - afpb.cx[j]; dy = y - afpb.cy[j]; r2 = dx * dx + dy * dy;
+              env = Math.exp(-r2 * afpb.invS2[j]);
+            }
+            let dOut = err * afpb.outW[j], dWave = dOut * env;
+            afpb.outW[j] -= lr * err * (env * wave + afpb.B[j]);
+            afpb.A[j] -= lr * dWave * s; afpb.B[j] -= lr * dOut;
+            afpb.P[j] -= lr * dWave * afpb.A[j] * c;
+            afpb.F[j] -= lr * dWave * afpb.A[j] * c * (2 * Math.PI * u * u);
+            if (afpb.isGabor) {
+              let dEnv = dOut * wave * env;
+              afpb.cx[j] -= lr * dEnv * (2 * dx * afpb.invS2[j]);
+              afpb.cy[j] -= lr * dEnv * (2 * dy * afpb.invS2[j]);
+              afpb.invS2[j] = Math.max(0.2, Math.min(80.0, afpb.invS2[j] + lr * dEnv * r2));
+            }
+          }
+        }
+      }
+    } else {
+      const lr = 0.004;
+      let h1 = new Float64Array(N_L1), s1 = new Float64Array(N_L1), c1 = new Float64Array(N_L1), u1Arr = new Float64Array(N_L1);
+      let dh1 = new Float64Array(N_L1);
+      for (let ep = 0; ep < epochs; ep++) {
+        for (let i = 0; i < PIXELS; i++) {
+          let x = X[i], y = Y_COORD[i];
+          for (let j = 0; j < N_L1; j++) {
+            let u = x * afpb.cosT[j] + y * afpb.sinT[j]; u1Arr[j] = u;
+            let arg = 2 * Math.PI * (afpb.f0[j] + afpb.F[j] * u) * u + afpb.P[j];
+            s1[j] = Math.sin(arg); c1[j] = Math.cos(arg);
+            h1[j] = afpb.A[j] * s1[j] + afpb.B[j];
+            dh1[j] = 0;
+          }
+          let pred = deep2.outB;
+          let u2Arr = new Float64Array(N_L2), s2 = new Float64Array(N_L2), c2 = new Float64Array(N_L2), h2Arr = new Float64Array(N_L2);
+          for (let m = 0; m < N_L2; m++) {
+            let u2 = 0, off = m * N_L1;
+            for (let j = 0; j < N_L1; j++) u2 += deep2.W12[off + j] * h1[j];
+            u2Arr[m] = u2;
+            let arg2 = 2 * Math.PI * (deep2.f0[m] + deep2.F[m] * u2) * u2 + deep2.P[m];
+            s2[m] = Math.sin(arg2); c2[m] = Math.cos(arg2);
+            h2Arr[m] = deep2.A[m] * s2[m] + deep2.B[m];
+            pred += deep2.outW[m] * h2Arr[m];
+          }
+          let err = Math.max(-1.5, Math.min(1.5, pred - TARGET[i]));
+          deep2.outB -= lr * err;
+          for (let m = 0; m < N_L2; m++) {
+            let dOut2 = err * deep2.outW[m], u2 = u2Arr[m];
+            let dArg2 = dOut2 * deep2.A[m] * c2[m];
+            let du2 = dArg2 * 2 * Math.PI * (deep2.f0[m] + 2 * deep2.F[m] * u2);
+            deep2.outW[m] -= lr * err * h2Arr[m];
+            deep2.A[m] -= lr * dOut2 * s2[m];
+            deep2.B[m] -= lr * dOut2;
+            deep2.P[m] -= lr * dArg2;
+            deep2.F[m] -= lr * dArg2 * (2 * Math.PI * u2 * u2);
+            let off = m * N_L1;
+            for (let j = 0; j < N_L1; j++) {
+              dh1[j] += du2 * deep2.W12[off + j];
+              deep2.W12[off + j] -= lr * du2 * h1[j];
+            }
+          }
+          for (let j = 0; j < N_L1; j++) {
+            let g = dh1[j], u = u1Arr[j];
+            afpb.A[j] -= lr * g * s1[j];
+            afpb.B[j] -= lr * g;
+            afpb.P[j] -= lr * g * afpb.A[j] * c1[j];
+            afpb.F[j] -= lr * g * afpb.A[j] * c1[j] * (2 * Math.PI * u * u);
+          }
+        }
+      }
+    }
+    timeAfpb += performance.now() - t0; countAfpb += epochs;
+    document.getElementById("status").innerText = "Done!";
+    updateUI();
+  }, 20);
+}
+
+function forwardStd(x, y) {
+  let sum = std.b2;
+  for (let j = 0; j < N_STD; j++) {
+    sum += std.w2[j] * Math.tanh(std.wx[j] * x + std.wy[j] * y + std.b1[j]);
+  }
+  return sum;
+}
+
+function runStd() {
+  const epochs = parseInt(document.getElementById("epStd").value, 10) || 500;
+  document.getElementById("status").innerText = "Training Standard 2D MLP (Adam)...";
+  setTimeout(() => {
+    const t0 = performance.now(), lr = 0.015, b1 = 0.9, b2 = 0.999, eps = 1e-8;
+    for (let ep = 0; ep < epochs; ep++) {
+      let gwx = new Float64Array(N_STD), gwy = new Float64Array(N_STD);
+      let gb1 = new Float64Array(N_STD), gw2 = new Float64Array(N_STD), gb2 = 0;
+      for (let i = 0; i < PIXELS; i++) {
+        let x = X[i], y = Y_COORD[i], err = (forwardStd(x, y) - TARGET[i]) / PIXELS;
+        gb2 += err;
+        for (let j = 0; j < N_STD; j++) {
+          let h = Math.tanh(std.wx[j] * x + std.wy[j] * y + std.b1[j]);
+          let dOut = err * std.w2[j] * (1 - h * h);
+          gw2[j] += err * h; gwx[j] += dOut * x; gwy[j] += dOut * y; gb1[j] += dOut;
+        }
+      }
+      std.t++;
+      let c1 = 1 - Math.pow(b1, std.t), c2 = 1 - Math.pow(b2, std.t);
+      std.mb2 = b1 * std.mb2 + (1 - b1) * gb2; std.vb2 = b2 * std.vb2 + (1 - b2) * gb2 * gb2;
+      std.b2 -= lr * (std.mb2 / c1) / (Math.sqrt(std.vb2 / c2) + eps);
+      for (let j = 0; j < N_STD; j++) {
+        std.mwx[j] = b1 * std.mwx[j] + (1 - b1) * gwx[j]; std.vwx[j] = b2 * std.vwx[j] + (1 - b2) * gwx[j] * gwx[j];
+        std.wx[j] -= lr * (std.mwx[j] / c1) / (Math.sqrt(std.vwx[j] / c2) + eps);
+        std.mwy[j] = b1 * std.mwy[j] + (1 - b1) * gwy[j]; std.vwy[j] = b2 * std.vwy[j] + (1 - b2) * gwy[j] * gwy[j];
+        std.wy[j] -= lr * (std.mwy[j] / c1) / (Math.sqrt(std.vwy[j] / c2) + eps);
+        std.mb1[j] = b1 * std.mb1[j] + (1 - b1) * gb1[j]; std.vb1[j] = b2 * std.vb1[j] + (1 - b2) * gb1[j] * gb1[j];
+        std.b1[j] -= lr * (std.mb1[j] / c1) / (Math.sqrt(std.vb1[j] / c2) + eps);
+        std.mw2[j] = b1 * std.mw2[j] + (1 - b1) * gw2[j]; std.vw2[j] = b2 * std.vw2[j] + (1 - b2) * gw2[j] * gw2[j];
+        std.w2[j] -= lr * (std.mw2[j] / c1) / (Math.sqrt(std.vw2[j] / c2) + eps);
+      }
+    }
+    timeStd += performance.now() - t0; countStd += epochs;
+    document.getElementById("status").innerText = "Done!";
+    updateUI();
+  }, 20);
+}
+
+function drawBitmap(canvasId, buf, active) {
+  const ctx = document.getElementById(canvasId).getContext("2d");
+  const img = ctx.createImageData(SIZE, SIZE);
+  for (let i = 0; i < PIXELS; i++) {
+    let val = active ? Math.max(0, Math.min(255, Math.round((buf[i] + 1) * 127.5))) : 15;
+    img.data[i*4] = val; img.data[i*4+1] = val; img.data[i*4+2] = val; img.data[i*4+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function updateUI() {
+  let mseA = 0, mseS = 0, predA = new Float64Array(PIXELS), predS = new Float64Array(PIXELS);
+  for (let i = 0; i < PIXELS; i++) {
+    let pa = forwardAFPB(X[i], Y_COORD[i]), ps = forwardStd(X[i], Y_COORD[i]);
+    predA[i] = pa; predS[i] = ps;
+    mseA += (pa - TARGET[i]) ** 2; mseS += (ps - TARGET[i]) ** 2;
+  }
+  document.getElementById("lossAfpb").innerText = countAfpb > 0 ? `${(mseA / PIXELS).toFixed(6)} (${countAfpb} ep.)` : "-";
+  document.getElementById("lossStd").innerText = countStd > 0 ? `${(mseS / PIXELS).toFixed(6)} (${countStd} ep.)` : "-";
+  document.getElementById("timeMs").innerText = `${countAfpb > 0 ? timeAfpb.toFixed(1) + " ms" : "-"} / ${countStd > 0 ? timeStd.toFixed(1) + " ms" : "-"}`;
+  drawBitmap("cvTarget", TARGET, true);
+  drawBitmap("cvAfpb", predA, countAfpb > 0);
+  drawBitmap("cvStd", predS, countStd > 0);
+  renderTable();
+}
+
+function renderTable() {
+  let items = Array.from({length: N_AFPB}, (_, idx) => ({
+    idx, f0: afpb.f0[idx], deg: Math.round((afpb.theta[idx] * 180) / Math.PI),
+    A: afpb.A[idx], F: afpb.F[idx], P: afpb.P[idx],
+    cx: afpb.cx[idx], cy: afpb.cy[idx], r: (1 / Math.sqrt(afpb.invS2[idx])).toFixed(2),
+    power: Math.abs(afpb.A[idx] * afpb.outW[idx])
+  })).sort((a, b) => b.power - a.power).slice(0, 8);
+
+  const tbody = document.getElementById("paramTable");
+  tbody.innerHTML = "";
+  items.forEach(it => {
+    let spotInfo = afpb.isGabor ? `(${it.cx.toFixed(2)},${it.cy.toFixed(2)}) r=${it.r}` : "Global";
+    let tr = document.createElement("tr");
+    tr.innerHTML = `<td>${it.f0.toFixed(1)}Hz @ ${it.deg}°</td>
+      <td><input type="range" min="-1.5" max="1.5" step="0.02" value="${it.A.toFixed(2)}" oninput="afpb.A[${it.idx}]=parseFloat(this.value); updateUI();" style="width:60px;"> ${it.A.toFixed(2)}</td>
+      <td>${it.F >= 0 ? "+" : ""}${it.F.toFixed(2)} / ${it.P.toFixed(1)}</td>
+      <td>${spotInfo}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function resetAll() {
+  generateBitmap(document.getElementById("imgSelect").value);
+  initModels();
+  document.getElementById("status").innerText = "Ready.";
+  updateUI();
+}
+resetAll();
+</script>
+</body>
+</html>
