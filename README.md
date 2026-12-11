@@ -1,6 +1,6 @@
 # A Signal-Theoretic Framework for Neural Network Mechanics: Training Dynamics, Quantization Degradation, and Spectral Knowledge Transfer
 
-**Author:** [Your Name]  
+**Author:** Stfan Maag  
 **Date:** November 2026  
 
 ### Positioning Within Existing Research: Established Foundations vs. Open Postulates
