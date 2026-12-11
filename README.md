@@ -324,17 +324,14 @@ In addition to 1D signals, the repository includes an interactive 2D spatial lab
 * **2-Layer Deep AFPB (`48 → 16` Wave-in-Wave):** Feeds Layer 1 wave outputs into a second AFPB layer, bending straight wavefronts into closed radial curvature—reconstructing both the sharp checkerboard grid and the curved circular ring simultaneously (`MSE = 0.004451`) while the 256-neuron scalar MLP remains stuck on a blurry ring (`MSE = 0.213964`).
 
 ---
-## Appendix: Genesis & Derivation Log (`DERIVATION_LOG.pdf`)
-
+## Appendix: Genesis
 Beyond documenting the step-by-step reasoning from classical telecommunications and wave mechanics to neural network architecture, the dialogue itself serves as a practical demonstration of **Section 2.1 (Context Windowing & Spectral Convergence)**: rather than relying on a single complex prompt, iteratively expanding the context window (`N`) allowed both human intuition and AI reconstruction to lock onto a shared, noise-free phase alignment.
 
 ## Quick Start
 
 No build tools, Python environments, or external libraries are required:
 
-1. Download `index.html` from this repository.
-2. Open it directly in any modern web browser (Chrome, Firefox, Edge, Safari).
-3. Select a test scenario, set independent cycle counts for **AFPB** and **Standard**, and click **Run AFPB** / **Run Standard** to compare convergence live.
+Go to folder InitialBrowserDemos. Download the html Demo files and try it your Browser.
 
 ### Related Work & Independent Origin
 
