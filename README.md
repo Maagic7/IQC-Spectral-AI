@@ -326,8 +326,6 @@ In addition to 1D signals, the repository includes an interactive 2D spatial lab
 ---
 ## Appendix: Genesis & Derivation Log (`DERIVATION_LOG.pdf`)
 
-For full transparency on how this framework was developed, the complete, unedited German dialogue log that produced these deductions is archived in [`DERIVATION_LOG.md`](./DERIVATION_LOG.md). 
-
 Beyond documenting the step-by-step reasoning from classical telecommunications and wave mechanics to neural network architecture, the dialogue itself serves as a practical demonstration of **Section 2.1 (Context Windowing & Spectral Convergence)**: rather than relying on a single complex prompt, iteratively expanding the context window (`N`) allowed both human intuition and AI reconstruction to lock onto a shared, noise-free phase alignment.
 
 ## Quick Start
