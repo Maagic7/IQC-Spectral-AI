@@ -76,6 +76,22 @@ Consequently:
 * **Long Wavelengths (Low Frequencies):** General reasoning and linguistic fluency possess large wavelengths; a small quantization error `Δx` induces a negligible phase shift, leaving core capabilities intact.
 * **Short Wavelengths (High Frequencies):** Specialized domain knowledge relies on short wavelengths. The exact same quantization noise causes severe phase distortion (approaching `180°` inversion), leading to destructive interference and factual hallucinations. This explains why compressed models retain conversational fluency while disproportionately losing specialized recall.
 
+### 2.6 Internal Representation Mechanics: Phase-Based Neighborhoods and Coordinate Loss in Scalar MLPs
+At its core, an artificial neural network discovers semantic and structural **neighborhoods** not by comparing isolated scalar magnitudes, but by evaluating **relative phase relationships** across high-dimensional representations. As established in **Section 2.2 (Phase Dominance Over Magnitude)**, amplitude merely scales signal energy, whereas angular orientation (phase) encodes relational geometry—determining which concepts, syntactic roles, or spatial features align constructively in vector space. In wave terms, two tokens or features belong to the same semantic neighborhood when their underlying wave components maintain a coherent phase relationship (mathematically reflected in inner products, cosine similarity, and angular clustering within embedding spaces, or phase-locked interference in Fourier optics).
+
+However, standard Multi-Layer Perceptrons (MLPs) built from scalar neurons (`y = σ(W · x + b)`) suffer from a fundamental architectural flaw when propagating these phase relationships across depth:
+
+* **Loss of Phase Continuity Across Layers:** While weighted summations and non-linear activation functions implicitly synthesize local wave-like interference patterns inside a single layer, collapsing the output back into unstructured scalar values discards explicit phase coordinates.
+* **Redundant Reinvention of Coordinate Systems:** Because phase information is stripped between layers, every subsequent layer cannot simply inherit the angular reference frame of its predecessor. Instead, each layer must expend massive representational capacity to reconstruct and re-align its own local phase coordinate system from scratch.
+* **Computational Bottlenecks and Fragility:** This layer-by-layer coordinate reinvention directly drives three major failure modes:
+  1. **Extreme Training Overhead:** Gradient descent must spend millions of iterations aligning incompatible inter-layer reference frames before higher-order abstractions can stabilize.
+  2. **Vulnerability to Catastrophic Forgetting:** Because layers lack a shared, rigid phase coordinate system, updating weights for a new task shifts local angular alignments unpredictably, causing destructive interference across previously learned neighborhoods.
+  3. **Single-Weight Phase Corruption:** Since phase geometry is entangled across dense scalar multiplications rather than stored as an explicit coordinate, perturbing or quantizing even a small subset of individual weights can rotate the local phase angle and collapse downstream structural relationships.
+
+**Architectural Consequence (Phase-Preserving Networks):** An architecture designed from first principles to treat phase as a first-class, explicit state variable—propagating continuous phase angles intact from layer to layer rather than collapsing them into uncalibrated scalars—eliminates the need for each layer to reinvent its coordinate system. By preserving a unified phase reference frame across the entire network depth, such architectures (such as the **AFPB Wave Neurons** validated in **Section 8**) dramatically accelerate convergence, isolate weight updates from global phase collapse, and inherently mitigate catastrophic forgetting.
+
+**Distinction from Modern Residual Architectures:** Modern architectures such as ResNets and Transformers partially mitigate this inter-layer coordinate collapse through **residual connections** (`x_{l+1} = x_l + F(x_l)`), which establish a shared *residual stream* acting as a persistent global reference frame across depth. However, within each residual block `F(x_l)`, the internal feed-forward sub-layers (MLPs) still operate via unstructured scalar projections and non-linearities—forcing the network to repeatedly project out of the global coordinate system into local scalar activations and re-align the resulting updates back into the stream. Thus, while residual connections preserve a linear bypass channel, they do not endow the computational units themselves with native phase continuity.
+
 ---
 
 ## 3. Summary Mapping: Signal Theory vs. Empirical AI Research
@@ -91,6 +107,7 @@ Consequently:
 | **Non-Linear Soft-Clipping (Diode Curve)** | Smooth amplitude saturation (`tanh`) prevents overdrive without distorting phase zero-crossings. | **Activation Steering** & **Logit Soft-Capping** |
 | **Pilot-Tone Synchronization** | Measuring and compensating non-linear group delay across parallel branches before coherent summation. | **Multi-Head Attention** & **Mixture-of-Experts (MoE) Routing** |
 | **Evolutionary Polynomial DNA** | Ultra-low-pass compression + smooth polynomial upscaling across ~7 cycles isolates pure meta-learning topology. | **Meta-Learning (MAML)**, **Hypernetworks**, & **Iterative Magnitude Pruning** |
+| **Inter-Layer Phase Continuity** | Scalar collapse discards phase angles between layers, forcing each layer to reinvent its coordinate system. | **Slow MLP Convergence**, **Catastrophic Forgetting**, & **Weight Sensitivity** |
 
 ---
 
