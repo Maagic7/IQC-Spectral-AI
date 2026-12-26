@@ -17,8 +17,7 @@ To maintain strict scientific clarity, this framework distinguishes between phen
 Modern Large Language Models (LLMs) are predominantly analyzed through the lenses of computer science, empirical scaling laws, and high-dimensional linear algebra. Consequently, phenomena such as catastrophic forgetting, quantization degradation, and cross-model incompatibility are often treated as disconnected engineering hurdles. In this paper, we propose an alternative, conceptual framework grounded in classical signal processing and telecommunications engineering. By modeling a neural network as a multi-layered, non-linear signal processor operating on discrete sequences, we demonstrate how key empirical behaviors of modern AI systems can be deduced directly from fundamental wave physics—specifically finite windowing (spectral leakage), phase dominance over magnitude, time-frequency duality, and quantization noise sensitivity. Building upon these first principles, we outline a six-stage conceptual engineering pipeline for contrastive spectral knowledge extraction, base-carrier stabilization, cross-model phase alignment, runtime equalizer control via non-linear soft-clipping, and pilot-marker synchronization across parallel execution paths.
 
 ---
-
-## 1. Introduction
+## 0. Introduction
 
 Over the past decade, progress in artificial intelligence has been largely driven by empirical observation and scale—a trajectory famously summarized as the *Bitter Lesson*. While practitioners have developed effective techniques to stabilize training, compress weights, and adapt models to downstream tasks, intuitive physical explanations often lag behind practical implementation.
 
@@ -29,6 +28,67 @@ However, at its lowest computational level, a neural network executes a straight
 3. **Output:** A reconstructed discrete probability distribution (`y[n]`).
 
 If neural networks operate as signal-processing systems, their behavior is naturally constrained by the principles of Fourier analysis, information theory, and wave interference. Rather than inferring system behavior backward from experimental benchmarks, this paper deduces the core mechanics of neural networks forward from signal-theoretic first principles.
+
+---
+
+## 1. Foundational Mathematical Formalism: Spectral Phase Algebra of Knowledge
+
+To unify biological morphogenesis, signal processing, and neural network dynamics under a single analytical framework, we formulate a **Spectral Phase Algebra of Knowledge**. Rather than modeling intelligence as opaque matrix multiplications in uncalibrated real vector spaces ($\mathbb{R}^n$), this formalism separates the **universal spatiotemporal phase coordinate system** from **compact, trainable relational couplings**.
+
+### 1.1 The Biological-Computational Isomorphism (The 98% / 2% Principle)
+
+Both biological genomes and artificial neural networks solve the identical mathematical problem: unfolding a highly structured, time-ordered dynamic system from a compact static code:
+
+$$X(t+1) = F\big(X(t), \; \mathcal{W}, \; \text{Context}(t)\big)$$
+
+In molecular biology, only ~2% of DNA encodes functional proteins (the executing units), while ~98% forms a non-coding regulatory phase-and-timing network (oscillators, promoters, and 3D chromatin folding) dictating *when*, *where*, and in *what sequence* those functions activate. Standard Multi-Layer Perceptrons (MLPs) waste up to ~98% of their parameters and compute overhead merely reinventing and re-aligning this missing phase coordinate system across layers from random noise.
+
+* **Species Incompatibility & Catastrophic Forgetting:** Just as cross-species genetic hybridization fails due to destructive interference between incompatible 98% regulatory timing systems (despite near-identical 2% protein codes), directly merging weights across independently trained AI models or naively fine-tuning on new data induces phase collapse (*Catastrophic Forgetting*).
+* **The "Automobil" Principle (Identity vs. Phase):** Consider the two identical letters **"o"** in the word **A-u-t-o-m-o-b-i-l** (positions $t=4$ and $t=6$). Materially, both tokens are identical base units ("stem cells"). Their distinct functional roles—binding to *Auto-* vs. *-mobil*—arise exclusively from their **relative phase coordinates** ($\Phi_4 \neq \Phi_6$) within the overarching timing grid.
+
+### 1.2 The Four Governing Equations
+
+By fixing the 98% coordinate grid analytically and restricting learning strictly to the 2% phase-coupling topology, neural computation reduces to four closed-form signal-theoretic equations:
+
+#### 1. The Universal Phase Grid (The Fixed 98% Coordinate Basis)
+Instead of learning positional and structural axes from scratch, we define a fixed, analytical bank of harmonic base oscillators $\Omega_k$ providing a shared spatiotemporal phase coordinate system across all layers and models:
+
+$$\mathcal{G}(t) = \sum_{k=1}^{K} e^{i \omega_k t}$$
+
+*Physical Interpretation:* $\mathcal{G}(t)$ acts as the invariant regulatory "operating system." Because it is mathematically fixed rather than randomly initialized, arbitrary models sharing $\mathcal{G}(t)$ operate in mutually compatible coordinate frames.
+
+#### 2. Knowledge Encoding as Phase-Coupling Tensors (The 2% Functional Code)
+An isolated symbol or feature $a$ carries no intrinsic semantic meaning—only a resonance address. Knowledge exists purely as a complex **phase-coupling tensor** $\mathcal{W}_{ab}$ encoding the relative phase offset $\Delta\Phi_{ab}$ and coherence strength $C_{ab}$ between units $a$ and $b$:
+
+$$\mathcal{W}_{ab}(\Delta\Phi) = C_{ab} \cdot e^{i \Delta\Phi_{ab}}$$
+
+Because training data represent a continuous, non-stationary signal stream $S(t)$, learning is governed analytically by **time-frequency cross-correlation** (phase-locking onto co-occurring training trajectories):
+
+$$\mathcal{W}_{ab}(\tau) = \int S_a(t) \cdot S_b^*(t + \tau) \, dt$$
+
+*Physical Interpretation:* The training dataset acts as an external driving force (*forcing function*). Whether the data pair the word "dog" with an image of a dog or a cat, the coupling law remains invariant: co-occurring signals lock into a stable relative phase difference $\Delta\Phi_{ab}$, while contradictory or noisy pairings cancel out via destructive interference.
+
+#### 3. Contextual Perception via Phase Modulation
+When an input sequence $x(t)$ (such as the 9 characters of *Automobil* at $t = 1 \dots 9$) enters the system, each unit modulates the underlying phase grid:
+
+$$\Psi(t) = x(t) \cdot \mathcal{G}(t) = A(t) \cdot e^{i \Phi(t)}$$
+
+Identical base units ($x(4) = x(6) = \text{"o"}$) immediately acquire orthogonal phase states ($\Phi(4) \neq \Phi(6)$), preventing positional ambiguity without requiring extra parameters.
+
+#### 4. Hierarchical Demodulation & Abstraction (From Letter-Waves to Concept-Waves)
+To transition from fast, local token phases (characters) to slow, macroscopic semantic concepts (words, sentences, reasoning), each layer applies **resonant interference**, **non-linear harmonic mixing** ($\sigma_{\text{IQC}}$), and **low-pass envelope extraction** ($\mathcal{T}_{\text{LP}}$):
+
+$$\Psi^{(L+1)} = \mathcal{T}_{\text{LP}} \Big( \sigma_{\text{IQC}}\big( \Psi^{(L)} \circledast \mathcal{W} \big) \Big)$$
+
+1. **Constructive Interference ($\circledast \mathcal{W}$):** Input phases matching stored relational offsets $\Delta\Phi_{ab}$ (e.g., *A-u-t-o* followed by *m-o-b-i-l*) amplify constructively; unaligned sequences cancel out.
+2. **Non-Linear Beat-Frequency Generation ($\sigma_{\text{IQC}}$):** The non-linear Inphase-Quadrature-Chirp operator mixes adjacent high-frequency carrier phases to generate low-frequency difference waves (*beat frequencies*).
+3. **Envelope Demodulation ($\mathcal{T}_{\text{LP}}$):** A low-pass filter strips away high-frequency character jitter, leaving a slow, unified **concept wave** (the global phasor for *Automobil*), which enters layer $L+1$ as a single coherent unit on the next timescale.
+
+### 1.3 Theoretical Consequences for AI Architecture
+
+* **Elimination of Coordinate Overhead:** Models no longer expend ~98% of their capacity constructing internal geometry; parameters encode pure relational phase couplings ($\mathcal{W}_{ab}$).
+* **Native Cross-Model Interoperability:** Models anchored to the same harmonic grid $\mathcal{G}(t)$ can exchange specialized knowledge tensors $\mathcal{W}$ directly without destructive interference or retraining.
+* **Intrinsic Hallucination Suppression:** Any inference trajectory lacking phase-locked coherence with an established low-frequency carrier wave fails to achieve constructive interference and is naturally attenuated below the activation threshold.
 
 ---
 
@@ -339,6 +399,47 @@ In addition to 1D signals, the repository includes an interactive 2D spatial lab
 * **Planar AFPB (1-Layer):** Locks instantaneously onto straight, global periodic structures (such as the diagonal `45°` and `135°` checkerboard waves within 5 cycles).
 * **Gabor-AFPB (1-Layer Localized):** Attaches learnable Gaussian spatial windows `(cx, cy, r)` to suppress background wave ringing around localized shapes (such as facial features).
 * **2-Layer Deep AFPB (`48 → 16` Wave-in-Wave):** Feeds Layer 1 wave outputs into a second AFPB layer, bending straight wavefronts into closed radial curvature—reconstructing both the sharp checkerboard grid and the curved circular ring simultaneously (`MSE = 0.004451`) while the 256-neuron scalar MLP remains stuck on a blurry ring (`MSE = 0.213964`).
+
+---
+
+## 9. Multi-Layer Sequence Engine (IQCML v2): Block-Diagonal Sub-Band Isolation & PyTorch Port
+
+Moving beyond 1D/2D spatial reconstructions (`IQC`), the full sequence architecture (**`IQCML` — Interference Quantum-Inspired Chirp-Modulated Learning**) implements stacked complex Chirp-Gabor resonator layers with **cross-cell phase interference** ($I_c = A_c \cdot \overline{A_{c+1}}$), exact **Wirtinger Truncated Backpropagation Through Time (T-BPTT)**, and **Block-Diagonal Sub-Band Isolation**.
+
+### 9.1 Block-Diagonal Sub-Band Isolation (OFDM-Style Crosstalk Protection)
+
+In dense complex projections, all oscillator clusters write back onto all channels of the residual stream (`dModel`), allowing high-energy patterns in one frequency cluster to bleed into adjacent domains. When `subBandMode` is enabled:
+
+* **Orthogonal Sub-Band Wiring:** While all `2 × 128` oscillator cells remain active, each frequency cluster projects exclusively onto its own dedicated `dModel` sub-band (block-diagonal projection matrices), reducing projection and interference wiring weights by **75%** (from `48 × 128 = 6,144` dense connections down to `4 × (12 × 32) = 1,536` active connections per matrix).
+* **Intra-Cluster Phase Boundaries:** Cross-cell phase interference ($I_c = A_c \cdot \overline{A_{c+1}}$) is confined circularly within each cluster, preventing phase bleed across sub-band edges while Layer 1+ cross-channel routing `(c + l * 7) % dModel` synthesizes macroscopic semantic waves across sub-bands.
+
+### 9.2 Empirical A/B Benchmarks (PureBasic C-Backend + 256-Bit AVX2)
+
+Tested on a multi-domain corpus combining natural language and PureBasic source code (`dModel = 48`, `2 × 128` oscillator cells, `4` clusters, 120 epochs on CPU L2 cache):
+
+| Configuration | Active Proj/Inter Weights / Matrix | Final Loss (Epoch 120) | CPU Training Time | Unseen `CalcAvg` Generalization |
+| :--- | :---: | :---: | :---: | :--- |
+| **`#IQCML_Mode_Envelope`** *(Amplitude Only)* | 6,144 | 0.2763 | 24,962 ms | Fails / Incoherent |
+| **`#IQCML_Mode_PhaseCoherent` + Dense (`subBandMode=0`)** | 6,144 | **0.0019** | 12,641 ms | Falls back to `a + b` |
+| **`#IQCML_Mode_PhaseCoherent` + Sub-Band (`subBandMode=1`)** | **1,536 (-75%)** | **0.0128** | **11,236 ms** | **100% exact `(a + b) * 0.5`** |
+
+* **Key Finding:** Isolating frequency clusters into orthogonal sub-bands cuts projection/interference synapses by **75%**, accelerates AVX2 execution, and prevents cross-domain interference—enabling clean zero-shot structural generalization onto the unseen function `Procedure.f CalcAvg(a.f, b.f)`.
+
+### 9.3 Dual Implementations: Zero-Dependency AVX2 Engine & PyTorch Reference
+
+To make the framework both hardware-transparent and immediately accessible to the ML research community, the repository provides two 1:1 equivalent implementations:
+
+1. **PureBasic + 256-Bit AVX2 C-Backend (`PbfW_Module_IQCML.pb` & `PbFw_HeaderSection_C_IQCML.pbi`):**
+   * Zero external dependencies; keeps the entire ~442 KB network inside the CPU L2 cache using 32-byte aligned Structure-of-Arrays (SoA) buffers.
+   * Includes live frequency-cluster ablation (`MuteClusterIQCML`), binary serialization (`SaveModel` / `LoadModel` v4), and a direct continuous complex signal API (`StepIQCMLComplex` / `TrainComplexSequenceIQCML`) for real-time FFT / Hilbert / I-Q streams.
+
+2. **PyTorch Reference Port (`iqcml_pytorch.py`):**
+   * Standalone Python/PyTorch implementation leveraging native `torch.complex64` tensors, Wirtinger `autograd`, and block-diagonal `einsum` sub-band projections for rapid experimentation on CPU or CUDA GPUs.
+
+```bash
+# Run the PyTorch reference benchmark directly:
+python iqcml_pytorch.py
+```
 
 ---
 ## Appendix: Genesis
